@@ -36,15 +36,33 @@ const SOURCES = {
   },
 };
 
+const MAX_ATTEMPTS = 4;
+
+/** How long to wait before retrying: the server's Retry-After when it is rate limiting (capped), else a growing backoff. */
+export function retryDelayMs(attempt, status, retryAfter) {
+  if (status === 429 || status === 503) {
+    const secs = retryAfter ? Number(retryAfter) : NaN;
+    if (Number.isFinite(secs) && secs >= 0) return Math.min(secs, 120) * 1000;
+    return 15000 * attempt;
+  }
+  return 2000 * attempt;
+}
+
 async function download(url) {
   for (let attempt = 1; ; attempt++) {
+    let status = 0;
+    let retryAfter = null;
     try {
       const res = await fetch(url, { headers: { 'user-agent': 'squeeze-test-corpus-fetch/1.0' } });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      status = res.status;
+      retryAfter = res.headers.get('retry-after');
+      // 403 and 404 do not change on a retry: move on to the next source straight away.
+      if (status === 403 || status === 404) throw Object.assign(new Error(`HTTP ${status}`), { final: true });
+      if (!res.ok) throw new Error(`HTTP ${status}`);
       return Buffer.from(await res.arrayBuffer());
     } catch (e) {
-      if (attempt >= 3) throw new Error(`download failed for ${url}: ${e.message}`);
-      await new Promise((r) => setTimeout(r, 2000 * attempt));
+      if (e.final || attempt >= MAX_ATTEMPTS) throw new Error(`download failed for ${url}: ${e.message}`);
+      await new Promise((r) => setTimeout(r, retryDelayMs(attempt, status, retryAfter)));
     }
   }
 }

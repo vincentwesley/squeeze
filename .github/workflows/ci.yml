@@ -36,6 +36,8 @@ jobs:
         with:
           path: .cache/corpora
           key: corpora-${{ hashFiles('scripts/fetch-corpora.mjs') }}
+          # archives are checked against pinned hashes, so an older cache is safe to start from
+          restore-keys: corpora-
       - run: npm ci
       - run: npm run lint
       - run: npm run build
@@ -88,6 +90,7 @@ jobs:
         with:
           path: .cache/corpora
           key: corpora-silesia-${{ hashFiles('scripts/fetch-corpora.mjs') }}
+          restore-keys: corpora-silesia-
       - run: npm ci
       - run: node scripts/fetch-corpora.mjs --all
       - run: npx vitest run test/corpora/silesia.test.ts
