@@ -172,7 +172,7 @@ docs/           research, decisions, plan, acceptance, benchmarks, handover
 
 ## Test data
 
-The Canterbury and Silesia corpora state no licence, so they are downloaded at test time (SHA-256 pinned) and never committed or bundled. PngSuite is © Willem van Schaik and free to use; it is also downloaded at test time. The web page bundles no third-party files: its sample text was written for it and its sample image is drawn in the browser.
+The Canterbury and Silesia corpora state no licence, so they are downloaded at test time (SHA-256 pinned) and never committed or bundled. PngSuite is © Willem van Schaik and free to use; it is also downloaded at test time. The Canterbury site turns away CI runners, so CI skips the Canterbury tests (`SQUEEZE_SKIP_CORPORA=canterbury`) and runs Silesia only on a manual run; `npm run test:corpora` runs all of them on your own computer. The web page bundles no third-party files: its sample text was written for it and its sample image is drawn in the browser.
 
 ## Licence
 
