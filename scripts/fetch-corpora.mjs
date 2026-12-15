@@ -5,7 +5,18 @@
 
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -21,6 +32,10 @@ const SOURCES = {
     ],
     sha256: 'f140e8a5b73d3f53198555a63bfb827889394a42f20825df33c810c3d5e3f8fb',
     kind: 'tgz',
+    // Fallback when every tarball URL fails: a zip of the same 11 files from
+    // data-compression.info, accepted only if each file matches its pinned hash.
+    zipMirrors: ['https://www.data-compression.info/files/corpora/canterburycorpus.zip'],
+    files: {},
   },
   pngsuite: {
     url: 'http://www.schaik.com/pngsuite/PngSuite-2017jul19.tgz',
@@ -36,15 +51,28 @@ const SOURCES = {
   },
 };
 
+const sha256 = (buf) => createHash('sha256').update(buf).digest('hex');
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
 async function download(url) {
   for (let attempt = 1; ; attempt++) {
     try {
-      const res = await fetch(url, { headers: { 'user-agent': 'squeeze-test-corpus-fetch/1.0' } });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const res = await fetch(url, { headers: { 'user-agent': 'squeeze-test-corpus-fetch/1.1' } });
+      if (!res.ok) {
+        const err = new Error(`HTTP ${res.status}`);
+        // Rate limits and brief outages: wait as asked (capped), then try again.
+        if (res.status === 429 || res.status === 503) {
+          const after = Number(res.headers.get('retry-after'));
+          err.waitMs = Math.min(Number.isFinite(after) && after > 0 ? after * 1000 : 15000 * attempt, 60000);
+        } else if (res.status >= 400 && res.status < 500) {
+          err.final = true; // 403/404 will not change on a retry
+        }
+        throw err;
+      }
       return Buffer.from(await res.arrayBuffer());
     } catch (e) {
-      if (attempt >= 3) throw new Error(`download failed for ${url}: ${e.message}`);
-      await new Promise((r) => setTimeout(r, 2000 * attempt));
+      if (e.final || attempt >= 4) throw new Error(`download failed for ${url}: ${e.message}`);
+      await sleep(e.waitMs ?? 2000 * attempt);
     }
   }
 }
@@ -56,14 +84,76 @@ async function downloadVerified(name, src) {
     try {
       process.stderr.write(`downloading ${name} from ${url}\n`);
       const buf = await download(url);
-      const got = createHash('sha256').update(buf).digest('hex');
+      const got = sha256(buf);
       if (got === src.sha256) return buf;
       errors.push(`${url}: SHA-256 mismatch (got ${got})`);
     } catch (e) {
       errors.push(e.message);
     }
   }
-  throw new Error(`${name}: every source failed:\n  ${errors.join('\n  ')}`);
+  const err = new Error(`${name}: every source failed:\n  ${errors.join('\n  ')}`);
+  err.errors = errors;
+  throw err;
+}
+
+function unzip(archive, dir) {
+  try {
+    execFileSync('unzip', ['-o', '-q', '-j', archive, '-d', dir]);
+  } catch {
+    execFileSync('python3', ['-I', '-m', 'zipfile', '-e', archive, dir]);
+  }
+}
+
+/** List regular files under dir (any depth) by base name. */
+function filesByName(dir, out = new Map()) {
+  for (const f of readdirSync(dir)) {
+    const p = join(dir, f);
+    if (statSync(p).isDirectory()) filesByName(p, out);
+    else out.set(f, p);
+  }
+  return out;
+}
+
+/**
+ * Fallback for a tarball source: fetch a zip mirror and copy its files into dir,
+ * but only if every pinned file is present with the pinned SHA-256.
+ * With no pins yet it prints each file's hash and size, then refuses.
+ */
+async function fetchFromZipMirrors(name, src, dir, errors) {
+  for (const url of src.zipMirrors ?? []) {
+    const tmp = mkdtempSync(join(tmpdir(), `squeeze-${name}-`));
+    try {
+      process.stderr.write(`downloading ${name} from ${url}\n`);
+      const zip = join(tmp, 'mirror.zip');
+      writeFileSync(zip, await download(url));
+      const out = join(tmp, 'files');
+      mkdirSync(out);
+      unzip(zip, out);
+      const found = filesByName(out);
+      const pins = Object.entries(src.files ?? {});
+      if (pins.length === 0) {
+        for (const [f, p] of [...found].sort(([a], [b]) => a.localeCompare(b))) {
+          const buf = readFileSync(p);
+          process.stderr.write(`  ${f}  ${buf.length} bytes  sha256 ${sha256(buf)}\n`);
+        }
+        errors.push(`${url}: no per-file hashes are pinned for ${name}, so it is not trusted`);
+        continue;
+      }
+      const bad = pins.filter(([f, h]) => !found.has(f) || sha256(readFileSync(found.get(f))) !== h);
+      if (bad.length) {
+        errors.push(`${url}: ${bad.map(([f]) => f).join(', ')} missing or not matching the pinned SHA-256`);
+        continue;
+      }
+      mkdirSync(dir, { recursive: true });
+      for (const [f] of pins) copyFileSync(found.get(f), join(dir, f));
+      return true;
+    } catch (e) {
+      errors.push(e.message);
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  }
+  return false;
 }
 
 export async function fetchCorpus(name) {
@@ -74,8 +164,17 @@ export async function fetchCorpus(name) {
   mkdirSync(dir, { recursive: true });
   const archive = join(CORPORA_DIR, `${name}.${src.kind === 'zip' ? 'zip' : 'tgz'}`);
   let buf = existsSync(archive) ? readFileSync(archive) : null;
-  if (!buf || createHash('sha256').update(buf).digest('hex') !== src.sha256) {
-    buf = await downloadVerified(name, src);
+  if (!buf || sha256(buf) !== src.sha256) {
+    try {
+      buf = await downloadVerified(name, src);
+    } catch (e) {
+      if (!src.zipMirrors || !(await fetchFromZipMirrors(name, src, dir, e.errors ?? []))) {
+        throw new Error(`${name}: every source failed:\n  ${(e.errors ?? [e.message]).join('\n  ')}`);
+      }
+      writeFileSync(stamp, src.sha256);
+      process.stderr.write(`${name}: ${readdirSync(dir).length - 1} files in ${dir} (from the zip mirror)\n`);
+      return dir;
+    }
     writeFileSync(archive, buf);
   }
   if (src.kind === 'tgz') execFileSync('tar', ['xzf', archive, '-C', dir]);
