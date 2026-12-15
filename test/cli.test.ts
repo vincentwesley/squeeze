@@ -70,6 +70,19 @@ describe('squeeze CLI', () => {
     expect(r.stderr.toString()).toMatch(/OUTPUT_LIMIT/);
   });
 
+  it('shows control characters in a gzip name as ?', () => {
+    const g = new Uint8Array(zlib.gzipSync(new Uint8Array(10)));
+    const evil = new TextEncoder().encode('a\x1b]0;pwned\x07b');
+    const z = new Uint8Array(g.length + evil.length + 1);
+    z.set(g.subarray(0, 10));
+    z[3] |= 8; // FNAME
+    z.set(evil, 10);
+    z.set(g.subarray(10), 10 + evil.length + 1);
+    const out = run(['inspect'], z).stdout.toString();
+    expect(out).toContain('name=a?]0;pwned?b');
+    expect(out).not.toContain('\x1b');
+  });
+
   it('inspects streams and PNGs', () => {
     const out = run(['inspect', '--tokens', '80'], zlib.deflateRawSync(text)).stdout.toString();
     expect(out).toMatch(/blocks: 1/);

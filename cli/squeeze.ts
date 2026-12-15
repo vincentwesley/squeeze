@@ -22,6 +22,13 @@ import {
 } from '../src/index.js';
 import { readPnm, writePam } from './pnm.js';
 
+/** A name stored in a gzip header comes from whoever made the file: show control characters as '?' so they can't drive the terminal. */
+const printable = (s: string) =>
+  Array.from(s, (c) => {
+    const n = c.charCodeAt(0);
+    return n < 0x20 || (n >= 0x7f && n <= 0x9f) ? '?' : c;
+  }).join('');
+
 declare const __VERSION__: string;
 const VERSION = typeof __VERSION__ === 'string' ? __VERSION__ : '0.0.0-dev';
 
@@ -225,7 +232,7 @@ function inspect(data: Uint8Array, format: string, tokens: number): void {
     const { members } = gunzipMembers(data);
     for (const m of members) {
       console.log(
-        `gzip member at ${m.start}: name=${m.header.name ?? '-'} mtime=${m.header.mtime} os=${m.header.os}, ${fmtBytes(m.size)} bytes`,
+        `gzip member at ${m.start}: name=${m.header.name === undefined ? '-' : printable(m.header.name)} mtime=${m.header.mtime} os=${m.header.os}, ${fmtBytes(m.size)} bytes`,
       );
     }
     // Trace the first member.
