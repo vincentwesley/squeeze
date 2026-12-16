@@ -2,16 +2,19 @@ import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 // @ts-expect-error -- plain JS helper without types
-import { fetchCorpus } from '../../scripts/fetch-corpora.mjs';
+import { fetchCorpus, skippedCorpora } from '../../scripts/fetch-corpora.mjs';
 import { gunzip, gzip } from '../../src/index.js';
 import { checkFile, checkGnuGzip, corpusFiles, hasGzip } from './corpus-roundtrip.js';
 
+// Skipped where SQUEEZE_SKIP_CORPORA names it (CI: the source site refuses CI runners); runs locally.
+const skip = skippedCorpora().has('canterbury');
+
 let dir = '';
 beforeAll(async () => {
-  dir = await fetchCorpus('canterbury');
+  if (!skip) dir = await fetchCorpus('canterbury');
 });
 
-describe('Canterbury corpus', () => {
+describe.skipIf(skip)('Canterbury corpus', () => {
   it('has 11 files', () => expect(corpusFiles(dir).length).toBe(11));
   it('round-trips every file through zlib both ways (levels 0,1,6,9,12)', () => {
     for (const f of corpusFiles(dir)) checkFile(join(dir, f), [0, 1, 6, 9, 12], [1, 6, 9]);
