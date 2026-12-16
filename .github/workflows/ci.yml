@@ -25,6 +25,8 @@ jobs:
         node: [22, 24]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: ${{ matrix.node }}
@@ -34,12 +36,21 @@ jobs:
         with:
           path: .cache/corpora
           key: corpora-${{ hashFiles('scripts/fetch-corpora.mjs') }}
+          # archives are checked against pinned hashes, so an older cache is safe to start from
+          restore-keys: corpora-
       - run: npm ci
       - run: npm run lint
       - run: npm run build
-      - name: Download test corpora (Canterbury, PngSuite)
+      - name: Download test corpora (PngSuite)
         run: node scripts/fetch-corpora.mjs
+        env:
+          SQUEEZE_SKIP_CORPORA: canterbury
+      # The Canterbury site answers 403 to CI runners (and the archive.org copy 429), and the corpus
+      # states no licence, so it can't be hosted elsewhere. Its tests are skipped here only; run
+      # `npm run test:corpora` locally to cover them (owner's decision, 11 Dec 2026).
       - run: npm test
+        env:
+          SQUEEZE_SKIP_CORPORA: canterbury
       - name: Fuzz (20 000 cases, random seed)
         run: npm run fuzz -- --iterations 20000
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -71,10 +82,15 @@ jobs:
 
   silesia:
     name: Silesia corpus interop
+    # Manual runs only: its download comes from the same kind of unlicensed source that refuses
+    # CI runners. Run it from the Actions tab, or locally with `npm run test:corpora` (owner's decision, 11 Dec 2026).
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 22
@@ -84,6 +100,7 @@ jobs:
         with:
           path: .cache/corpora
           key: corpora-silesia-${{ hashFiles('scripts/fetch-corpora.mjs') }}
+          restore-keys: corpora-silesia-
       - run: npm ci
       - run: node scripts/fetch-corpora.mjs --all
       - run: npx vitest run test/corpora/silesia.test.ts
@@ -96,6 +113,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 22

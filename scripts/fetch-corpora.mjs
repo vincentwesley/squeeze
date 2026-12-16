@@ -66,27 +66,48 @@ const SOURCES = {
 };
 
 const sha256 = (buf) => createHash('sha256').update(buf).digest('hex');
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+const MAX_ATTEMPTS = 4;
+
+/** How long to wait before retrying: the server's Retry-After when it is rate limiting (capped), else a growing backoff. */
+export function retryDelayMs(attempt, status, retryAfter) {
+  if (status === 429 || status === 503) {
+    const secs = retryAfter ? Number(retryAfter) : NaN;
+    if (Number.isFinite(secs) && secs >= 0) return Math.min(secs, 120) * 1000;
+    return 15000 * attempt;
+  }
+  return 2000 * attempt;
+}
+
+/**
+ * Corpora named in SQUEEZE_SKIP_CORPORA (comma separated) are neither downloaded nor tested.
+ * CI sets it for Canterbury, whose site refuses CI runners: the corpus states no licence,
+ * so it can't be hosted elsewhere. Run `npm run test:corpora` locally to cover it.
+ */
+export function skippedCorpora(env = process.env) {
+  return new Set(
+    (env.SQUEEZE_SKIP_CORPORA ?? '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean),
+  );
+}
 
 async function download(url) {
   for (let attempt = 1; ; attempt++) {
+    let status = 0;
+    let retryAfter = null;
     try {
-      const res = await fetch(url, { headers: { 'user-agent': 'squeeze-test-corpus-fetch/1.1' } });
-      if (!res.ok) {
-        const err = new Error(`HTTP ${res.status}`);
-        // Rate limits and brief outages: wait as asked (capped), then try again.
-        if (res.status === 429 || res.status === 503) {
-          const after = Number(res.headers.get('retry-after'));
-          err.waitMs = Math.min(Number.isFinite(after) && after > 0 ? after * 1000 : 15000 * attempt, 60000);
-        } else if (res.status >= 400 && res.status < 500) {
-          err.final = true; // 403/404 will not change on a retry
-        }
-        throw err;
-      }
+      const res = await fetch(url, { headers: { 'user-agent': 'squeeze-test-corpus-fetch/1.0' } });
+      status = res.status;
+      retryAfter = res.headers.get('retry-after');
+      // 403 and 404 do not change on a retry: move on to the next source straight away.
+      if (status === 403 || status === 404) throw Object.assign(new Error(`HTTP ${status}`), { final: true });
+      if (!res.ok) throw new Error(`HTTP ${status}`);
       return Buffer.from(await res.arrayBuffer());
     } catch (e) {
-      if (e.final || attempt >= 4) throw new Error(`download failed for ${url}: ${e.message}`);
-      await sleep(e.waitMs ?? 2000 * attempt);
+      if (e.final || attempt >= MAX_ATTEMPTS) throw new Error(`download failed for ${url}: ${e.message}`);
+      await new Promise((r) => setTimeout(r, retryDelayMs(attempt, status, retryAfter)));
     }
   }
 }
@@ -208,5 +229,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);
   const names = ['canterbury', 'pngsuite'];
   if (args.includes('--silesia') || args.includes('--all')) names.push('silesia');
-  for (const n of names) await fetchCorpus(n);
+  const skip = skippedCorpora();
+  for (const n of names) {
+    if (skip.has(n)) process.stderr.write(`${n}: skipped (SQUEEZE_SKIP_CORPORA)\n`);
+    else await fetchCorpus(n);
+  }
 }
