@@ -2,7 +2,7 @@
 
 ## Progress notes (every session)
 
-Before a session ends, update `docs/HANDOVER.md`. Both of Vin's Claude accounts start from it, and his project tracker is synced from it each day. Keep a `## Status` section at the top of that file with these five lines, current and short:
+Before a session ends, update `docs/HANDOVER.md` and `docs/next-session.md`. Both of Vin's Claude accounts start from them, and his project tracker and the DevPulse hub read the `## Status` section at the top of `docs/next-session.md`. Keep that section current and short, with these five lines:
 
 - Status: one of Next, Planning, Building, In review, Shipped, Paused
 - Updated: the date (YYYY-MM-DD)
