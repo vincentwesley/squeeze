@@ -177,7 +177,9 @@ export function decodePng(file: Uint8Array, options: PngDecodeOptions = {}): Dec
           for (let i = 0; i < z; i++) k += String.fromCharCode(data[i]);
           let v = '';
           for (let i = z + 1; i < data.length; i++) v += String.fromCharCode(data[i]);
-          text[k] = v;
+          // defineProperty, so a keyword like "__proto__" is kept as text, not swallowed by
+          // the object's prototype setter.
+          Object.defineProperty(text, k, { value: v, enumerable: true, writable: true, configurable: true });
         }
         break;
       }
