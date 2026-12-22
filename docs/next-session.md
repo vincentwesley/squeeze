@@ -1,6 +1,7 @@
 # Next session
 
 ## Status
+
 - Status: In review
 - Updated: 2026-12-22
 - This session: started this notes file with the Status block so the DevPulse hub can show the project's stage. The full handover stays in `docs/HANDOVER.md`.
