@@ -25,7 +25,11 @@ try {
 const server = await serve(0);
 const port = server.address().port;
 const url = `http://127.0.0.1:${port}/`;
-const browser = await chromium.launch(process.env.PW_CHROMIUM_PATH ? { executablePath: process.env.PW_CHROMIUM_PATH, args: ['--no-sandbox'] } : {});
+const browser = await chromium.launch(
+  process.env.PW_CHROMIUM_PATH
+    ? { executablePath: process.env.PW_CHROMIUM_PATH, args: ['--no-sandbox'] }
+    : {},
+);
 const failures = [];
 const check = (ok, msg) => {
   console.log(`${ok ? 'ok  ' : 'FAIL'} ${msg}`);

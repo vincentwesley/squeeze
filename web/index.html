@@ -53,7 +53,7 @@
       </div>
       <div class="legend" id="legend-refs"><span><i class="sw match"></i>copied from earlier (a match)</span><span><i class="sw lit"></i>literal byte</span><span><i class="sw arc"></i>arc: copy → source</span><span class="muted">Hover or tap a character for details.</span></div>
       <div class="legend" id="legend-heat" hidden><span>Bits spent per byte:</span><span class="ramp"><i class="r0"></i><i class="r1"></i><i class="r2"></i><i class="r3"></i><i class="r4"></i></span><span class="muted">0 → 12+ bits (uncompressed text costs 8)</span></div>
-      <div id="textview" class="textview" tabindex="0" role="region" aria-label="Back-references in your text (scrolls)"></div>
+      <div id="textview" class="textview"></div>
       <p id="view-note" class="hint"></p>
       <h2>Blocks</h2>
       <p class="hint">DEFLATE cuts the stream into blocks; each picks stored, fixed or its own (dynamic) Huffman code, whichever is smallest.</p>
@@ -76,8 +76,8 @@
         <span id="huff-step" class="muted" aria-live="polite"></span>
       </div>
       <p id="huff-kind" class="hint"></p>
-      <div id="huff-tree" class="tree" tabindex="0" role="region" aria-label="Huffman tree (scrolls)"></div>
-      <div id="huff-table" class="table-wrap" tabindex="0" role="region" aria-label="Code table (scrolls)"></div>
+      <div id="huff-tree" class="tree"></div>
+      <div id="huff-table" class="table-wrap"></div>
     </section>
 
     <section id="panel-levels" role="tabpanel" aria-labelledby="tab-levels" hidden>

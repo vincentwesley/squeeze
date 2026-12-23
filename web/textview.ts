@@ -51,7 +51,10 @@ export class TextView {
   constructor(private readonly host: HTMLElement) {
     this.canvas = document.createElement('canvas');
     this.canvas.setAttribute('role', 'img');
-    this.canvas.setAttribute('aria-label', 'The text, with each back-reference drawn as an arc to the earlier copy it repeats');
+    this.canvas.setAttribute(
+      'aria-label',
+      'The text, with each back-reference drawn as an arc to the earlier copy it repeats',
+    );
     this.tip = document.createElement('div');
     this.tip.className = 'tip';
     this.tip.hidden = true;
