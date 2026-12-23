@@ -5,8 +5,8 @@
   --border: #dddcd6;
   --text-primary: #0b0b0b;
   --text-secondary: #52514e;
-  --text-muted: #8a8983;
-  --accent: #2a78d6;
+  --text-muted: #6b6a65; /* 4.9:1 on surface-0 (was #8a8983, 3.2:1) */
+  --accent: #1d68c0; /* text and button colour: 5:1 on surface-0 (was #2a78d6, 4:1) */
   --accent-ink: #ffffff;
   --accent-2: #eb6834;
   --match-bg: #cde2fb;
@@ -30,6 +30,7 @@
     --text-secondary: #c3c2b7;
     --text-muted: #8f8e86;
     --accent: #3987e5;
+    --accent-ink: #0b0b0b; /* button text on the accent: 5.4:1 (white was 3.6:1) */
     --accent-2: #d95926;
     --match-bg: #184f95;
     --arc: #86b6ef;
