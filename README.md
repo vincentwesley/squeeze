@@ -6,7 +6,7 @@
 ![runtime dependencies: 0](https://img.shields.io/badge/runtime%20dependencies-0-blue)
 ![licence: MIT](https://img.shields.io/badge/licence-MIT-green)
 
-Built by **Vin's Atelier**. **[Live demo](https://vincentwesley.github.io/squeeze/)** · [Download v1.0.0](https://github.com/vincentwesley/squeeze/releases/tag/v1.0.0)
+**Live:** https://vincentwesley.github.io/squeeze/ · **Stage:** finished; only real bugs get fixed · Built by **Vin's Atelier** · [Download v1.0.0](https://github.com/vincentwesley/squeeze/releases/tag/v1.0.0)
 
 ![Back-references drawn as arcs over a paragraph of text, with a tooltip showing one match: copy 6 bytes from 79 bytes back, 15 bits](docs/images/backrefs.png)
 
