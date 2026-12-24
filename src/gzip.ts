@@ -155,7 +155,15 @@ export function gunzipMembers(
   do {
     const start = p;
     const { header, dataStart } = parseGzipHeader(input, p);
-    const r = inflateRawAt(input, dataStart, { ...options, maxOutputLength: limit - total });
+    // The first member's output buffer is sized from the input; later ones start small
+    // and grow. Sizing each one from the rest of the file made a file of many tiny
+    // members cost time and memory quadratic in its size.
+    const later = members.length > 0;
+    const r = inflateRawAt(input, dataStart, {
+      ...options,
+      maxOutputLength: limit - total,
+      sizeHint: later && options.sizeHint === undefined ? 0 : options.sizeHint,
+    });
     p = r.end;
     if (p + 8 > input.length) fail('UNEXPECTED_EOF', 'gzip trailer truncated');
     const crc = (input[p] | (input[p + 1] << 8) | (input[p + 2] << 16) | (input[p + 3] << 24)) >>> 0;
@@ -163,7 +171,8 @@ export function gunzipMembers(
     if (crc !== crc32(r.data)) fail('BAD_CHECKSUM', 'incorrect data check (CRC-32)');
     if (isize !== r.data.length >>> 0) fail('BAD_LENGTH', 'incorrect length check');
     p += 8;
-    parts.push(r.data);
+    // Keep only the bytes of later members, not their (possibly larger) buffers.
+    parts.push(later && r.data.buffer.byteLength > 2 * r.data.length ? r.data.slice() : r.data);
     total += r.data.length;
     members.push({ header, start, end: p, size: r.data.length });
     if (p < input.length && !(input[p] === 0x1f && (p + 1 >= input.length || input[p + 1] === 0x8b))) {
