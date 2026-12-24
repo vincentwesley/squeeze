@@ -79,7 +79,15 @@ const levelInput = $<HTMLInputElement>('level');
 const levelOut = $('level-out');
 const stats = $('stats');
 const blocksEl = $('blocks');
-const view = new TextView($('textview'));
+/** A box that scrolls on its own must be reachable by keyboard, with a name (WCAG 2.1.1). */
+const scrollRegion = (id: string, label: string) => {
+  const el = $(id);
+  el.tabIndex = 0;
+  el.setAttribute('role', 'region');
+  el.setAttribute('aria-label', label);
+  return el;
+};
+const view = new TextView(scrollRegion('textview', 'Back-references in your text (scrolls)'));
 let current: { bytes: Uint8Array; trace: PlainTrace; source: 'text' | 'file'; label: string } | null = null;
 let levelsFor: Uint8Array | null = null;
 
@@ -149,7 +157,10 @@ function showTrace(): void {
 }
 
 // ---- Huffman ---------------------------------------------------------------
-const huff = new HuffmanView($('huff-tree'), $('huff-table'));
+const huff = new HuffmanView(
+  scrollRegion('huff-tree', 'Huffman tree (scrolls)'),
+  scrollRegion('huff-table', 'Code table (scrolls)'),
+);
 huff.onStep = (s, total) => {
   $('huff-step').textContent = total ? `Merge ${s} of ${total}` : '';
   $<HTMLButtonElement>('huff-play').textContent = huff.playing ? 'Pause' : 'Play';

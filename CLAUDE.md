@@ -2,13 +2,15 @@
 
 ## Progress notes (every session)
 
-Before a session ends, update `docs/HANDOVER.md`. Both of Vin's Claude accounts start from it, and his project tracker is synced from it each day. Keep a `## Status` section at the top of that file with these five lines, current and short:
+Before a session ends, update `docs/HANDOVER.md` and `docs/next-session.md`. Both of Vin's Claude accounts start from them, and his project tracker and the DevPulse hub read the `## Status` section at the top of `docs/next-session.md`. Keep that section current and short, with these five lines:
 
 - Status: one of Next, Planning, Building, In review, Shipped, Paused
 - Updated: the date (YYYY-MM-DD)
 - This session: what changed
 - Next step: the single next thing to do
 - Waiting on Vin: anything only Vin can do, or "nothing"
+
+At the end of every session, before reporting, update this project's row in its source tab of Vin's Projects (Focus Projects, Autopilot Projects or IRL & Robotics): status, next step, open PRs and progress toward Done when. Never edit the Now or Shipped & Upkeep tabs.
 
 Commit it with the session's work. Skip this only when the session changed nothing.
 

@@ -16,6 +16,9 @@ import {
 import { filteredData } from '../src/png/encode.js';
 import type { PlainTrace, Request, Response } from './protocol.js';
 
+/** Most a dropped file may inflate to. A few KB of DEFLATE can claim gigabytes and crash the tab. */
+const MAX_OUTPUT = 256 * 1024 * 1024;
+
 const post = (r: Response, transfer: Transferable[] = []) =>
   (self as unknown as Worker).postMessage(r, transfer);
 
@@ -86,16 +89,19 @@ self.onmessage = async (ev: MessageEvent<Request>) => {
         let data: Uint8Array;
         let name: string | undefined;
         if (fmt === 'gzip') {
-          const { members } = gunzipMembers(f);
+          const { members } = gunzipMembers(f, { maxOutputLength: MAX_OUTPUT });
           const { header, dataStart } = parseGzipHeader(f, 0);
           name = header.name;
-          data = inflateRaw(f.subarray(dataStart, members[0].end - 8), { trace });
+          data = inflateRaw(f.subarray(dataStart, members[0].end - 8), {
+            trace,
+            maxOutputLength: MAX_OUTPUT,
+          });
         } else if (fmt === 'zlib') {
-          zlibDecompress(f, { allowTrailingData: true });
-          data = inflateRaw(f.subarray(2 + (f[1] & 0x20 ? 4 : 0)), { trace });
+          zlibDecompress(f, { allowTrailingData: true, maxOutputLength: MAX_OUTPUT });
+          data = inflateRaw(f.subarray(2 + (f[1] & 0x20 ? 4 : 0)), { trace, maxOutputLength: MAX_OUTPUT });
         } else if (fmt === 'png') {
           throw new SqueezeError('UNSUPPORTED', 'PNG files belong in the PNG tab');
-        } else data = inflateRaw(f, { trace });
+        } else data = inflateRaw(f, { trace, maxOutputLength: MAX_OUTPUT });
         post({
           id: m.id,
           type: 'decode',
@@ -165,7 +171,7 @@ self.onmessage = async (ev: MessageEvent<Request>) => {
           o += c.length;
         }
         const trace = newTrace();
-        const raw = inflateRaw(z.subarray(2), { trace });
+        const raw = inflateRaw(z.subarray(2), { trace, maxOutputLength: MAX_OUTPUT });
         const rowFilters = img.header.interlace ? new Uint8Array(0) : rowFiltersOf(raw, img.height);
         post({
           id: m.id,

@@ -6,7 +6,7 @@
 ![runtime dependencies: 0](https://img.shields.io/badge/runtime%20dependencies-0-blue)
 ![licence: MIT](https://img.shields.io/badge/licence-MIT-green)
 
-Built by **Vin's Atelier**. **[Live demo](https://vincentwesley.github.io/squeeze/)** · [Download v1.0.0](https://github.com/vincentwesley/squeeze/releases/tag/v1.0.0)
+**Live:** https://vincentwesley.github.io/squeeze/ (opens once GitHub Pages is switched on) · **Stage:** finished; only real bugs get fixed · Built by **Vin's Atelier** · [Download v1.0.0](https://github.com/vincentwesley/squeeze/releases/tag/v1.0.0)
 
 ![Back-references drawn as arcs over a paragraph of text, with a tooltip showing one match: copy 6 bytes from 79 bytes back, 15 bits](docs/images/backrefs.png)
 
@@ -172,7 +172,7 @@ docs/           research, decisions, plan, acceptance, benchmarks, handover
 
 ## Test data
 
-The Canterbury and Silesia corpora state no licence, so they are downloaded at test time (SHA-256 pinned) and never committed or bundled. PngSuite is © Willem van Schaik and free to use; it is also downloaded at test time. The web page bundles no third-party files: its sample text was written for it and its sample image is drawn in the browser.
+The Canterbury and Silesia corpora state no licence, so they are downloaded at test time (SHA-256 pinned) and never committed or bundled. PngSuite is © Willem van Schaik and free to use; it is also downloaded at test time. The Canterbury site turns away CI runners, so CI skips the Canterbury tests (`SQUEEZE_SKIP_CORPORA=canterbury`) and runs Silesia only on a manual run; `npm run test:corpora` runs all of them on your own computer. The web page bundles no third-party files: its sample text was written for it and its sample image is drawn in the browser.
 
 ## Licence
 
