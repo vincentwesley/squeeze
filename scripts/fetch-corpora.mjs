@@ -5,7 +5,18 @@
 
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -21,6 +32,24 @@ const SOURCES = {
     ],
     sha256: 'f140e8a5b73d3f53198555a63bfb827889394a42f20825df33c810c3d5e3f8fb',
     kind: 'tgz',
+    // Fallback when every tarball URL fails: a zip of the same 11 files from
+    // data-compression.info, accepted only if each file matches its pinned hash.
+    zipMirrors: ['https://www.data-compression.info/files/corpora/canterburycorpus.zip'],
+    // Pinned 15 Dec 2026 from the zip; every size matches bench/results.json, which was
+    // measured on the files from the pinned tarball above.
+    files: {
+      'alice29.txt': '7467306ee0feed4971260f3c87421154a05be571d944e9cb021a5713700c38f0',
+      'asyoulik.txt': 'eaa3526fe53859f34ecdf255712f9ecf0b2c903451d4755b2edaa2e2599cb0fc',
+      'cp.html': 'e0cd21cef5b6c4069461e949be100080c3ce887de6f1dd8626c480528efaaf61',
+      'fields.c': '85d73e354cc50cec76cb5a50537cf8dc035f8cbb8480f9e1cbe2f7d6c23393c7',
+      'grammar.lsp': '1b0805dfc0ae706b35aac2bb4e15f02485efd24dda5dbd29de7b2f84d1a88c15',
+      'kennedy.xls': '9af47239ca29dfe20e633f80bbbb9a4cc9783d0803d7b2b5626f42e4c3790420',
+      'lcet10.txt': '5314ba1dbb03f471df88bec6cd120a938ef60d0fd3511c5c1dce61bf7463245f',
+      'plrabn12.txt': '07e2e0b461af78c7c647cb53dab39de560198e16f799b4516eccf0fbd69f764c',
+      ptt5: '0ec3a75089bb52342813496b17e51377bc9eba3cb519a444d67025354841d650',
+      sum: 'ee5733cd76ecc2f9d8ff156adc3c02a7a851051dcf43a2d56ff4ee4ff606bdb3',
+      'xargs.1': 'c58aeb5d2d1e12751d47e7412b45784405fc30a5671b03d480fa05776e183619',
+    },
   },
   pngsuite: {
     url: 'http://www.schaik.com/pngsuite/PngSuite-2017jul19.tgz',
@@ -35,6 +64,8 @@ const SOURCES = {
     kind: 'zip',
   },
 };
+
+const sha256 = (buf) => createHash('sha256').update(buf).digest('hex');
 
 const MAX_ATTEMPTS = 4;
 
@@ -88,14 +119,76 @@ async function downloadVerified(name, src) {
     try {
       process.stderr.write(`downloading ${name} from ${url}\n`);
       const buf = await download(url);
-      const got = createHash('sha256').update(buf).digest('hex');
+      const got = sha256(buf);
       if (got === src.sha256) return buf;
       errors.push(`${url}: SHA-256 mismatch (got ${got})`);
     } catch (e) {
       errors.push(e.message);
     }
   }
-  throw new Error(`${name}: every source failed:\n  ${errors.join('\n  ')}`);
+  const err = new Error(`${name}: every source failed:\n  ${errors.join('\n  ')}`);
+  err.errors = errors;
+  throw err;
+}
+
+function unzip(archive, dir) {
+  try {
+    execFileSync('unzip', ['-o', '-q', '-j', archive, '-d', dir]);
+  } catch {
+    execFileSync('python3', ['-I', '-m', 'zipfile', '-e', archive, dir]);
+  }
+}
+
+/** List regular files under dir (any depth) by base name. */
+function filesByName(dir, out = new Map()) {
+  for (const f of readdirSync(dir)) {
+    const p = join(dir, f);
+    if (statSync(p).isDirectory()) filesByName(p, out);
+    else out.set(f, p);
+  }
+  return out;
+}
+
+/**
+ * Fallback for a tarball source: fetch a zip mirror and copy its files into dir,
+ * but only if every pinned file is present with the pinned SHA-256.
+ * With no pins yet it prints each file's hash and size, then refuses.
+ */
+async function fetchFromZipMirrors(name, src, dir, errors) {
+  for (const url of src.zipMirrors ?? []) {
+    const tmp = mkdtempSync(join(tmpdir(), `squeeze-${name}-`));
+    try {
+      process.stderr.write(`downloading ${name} from ${url}\n`);
+      const zip = join(tmp, 'mirror.zip');
+      writeFileSync(zip, await download(url));
+      const out = join(tmp, 'files');
+      mkdirSync(out);
+      unzip(zip, out);
+      const found = filesByName(out);
+      const pins = Object.entries(src.files ?? {});
+      if (pins.length === 0) {
+        for (const [f, p] of [...found].sort(([a], [b]) => a.localeCompare(b))) {
+          const buf = readFileSync(p);
+          process.stderr.write(`  ${f}  ${buf.length} bytes  sha256 ${sha256(buf)}\n`);
+        }
+        errors.push(`${url}: no per-file hashes are pinned for ${name}, so it is not trusted`);
+        continue;
+      }
+      const bad = pins.filter(([f, h]) => !found.has(f) || sha256(readFileSync(found.get(f))) !== h);
+      if (bad.length) {
+        errors.push(`${url}: ${bad.map(([f]) => f).join(', ')} missing or not matching the pinned SHA-256`);
+        continue;
+      }
+      mkdirSync(dir, { recursive: true });
+      for (const [f] of pins) copyFileSync(found.get(f), join(dir, f));
+      return true;
+    } catch (e) {
+      errors.push(e.message);
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  }
+  return false;
 }
 
 export async function fetchCorpus(name) {
@@ -106,8 +199,17 @@ export async function fetchCorpus(name) {
   mkdirSync(dir, { recursive: true });
   const archive = join(CORPORA_DIR, `${name}.${src.kind === 'zip' ? 'zip' : 'tgz'}`);
   let buf = existsSync(archive) ? readFileSync(archive) : null;
-  if (!buf || createHash('sha256').update(buf).digest('hex') !== src.sha256) {
-    buf = await downloadVerified(name, src);
+  if (!buf || sha256(buf) !== src.sha256) {
+    try {
+      buf = await downloadVerified(name, src);
+    } catch (e) {
+      if (!src.zipMirrors || !(await fetchFromZipMirrors(name, src, dir, e.errors ?? []))) {
+        throw new Error(`${name}: every source failed:\n  ${(e.errors ?? [e.message]).join('\n  ')}`);
+      }
+      writeFileSync(stamp, src.sha256);
+      process.stderr.write(`${name}: ${readdirSync(dir).length - 1} files in ${dir} (from the zip mirror)\n`);
+      return dir;
+    }
     writeFileSync(archive, buf);
   }
   if (src.kind === 'tgz') execFileSync('tar', ['xzf', archive, '-C', dir]);
